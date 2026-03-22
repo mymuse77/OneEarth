@@ -399,17 +399,6 @@
       .atmosphereColor('#3a86ff')
       .atmosphereAltitude(0.2)
 
-      // 网格线 — Paths Layer
-      .pathsData(generateGridPaths())
-      .pathPoints('coords')
-      .pathPointLat(p => p[0])
-      .pathPointLng(p => p[1])
-      .pathColor(() => 'rgba(0, 255, 120, 0.35)')
-      .pathStroke(0.8)
-      .pathDashLength(1)
-      .pathDashGap(0.3)
-      .pathDashAnimateTime(0)
-
       // 美食标记 — HTML Elements Layer
       .htmlElementsData(FOOD_DATA)
       .htmlLat('lat')

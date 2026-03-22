@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>🍜 环球美食星球</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;700;900&display=swap');
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: radial-gradient(ellipse at center, #0a1628 0%, #020810 100%);
+      font-family: 'Noto Sans SC', sans-serif;
+      color: #fff;
+    }
+
+    #globeViz {
+      width: 100%;
+      height: 100%;
+    }
+
+    /* ===== 标题卡片 ===== */
+    .title-card {
+      position: fixed;
+      top: 32px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 1000;
+      text-align: center;
+      pointer-events: none;
+    }
+
+    .title-card h1 {
+      font-size: 36px;
+      font-weight: 900;
+      letter-spacing: 6px;
+      background: linear-gradient(135deg, #ff6b6b, #ffa500, #ffd700, #7fff00, #00e5ff, #a855f7);
+      background-size: 300% 300%;
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      animation: gradientShift 6s ease infinite;
+      text-shadow: none;
+      filter: drop-shadow(0 0 20px rgba(255, 165, 0, 0.3));
+    }
+
+    .title-card .subtitle {
+      margin-top: 8px;
+      font-size: 16px;
+      font-weight: 300;
+      letter-spacing: 4px;
+      color: rgba(255, 255, 255, 0.6);
+    }
+
+    .title-card .subtitle span {
+      color: #ffd700;
+      font-weight: 700;
+    }
+
+    @keyframes gradientShift {
+      0% {
+        background-position: 0% 50%;
+      }
+
+      50% {
+        background-position: 100% 50%;
+      }
+
+      100% {
+        background-position: 0% 50%;
+      }
+    }
+
+    /* ===== 底部信息栏 ===== */
+    .bottom-bar {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 1000;
+      display: flex;
+      gap: 24px;
+      padding: 12px 32px;
+      background: rgba(255, 255, 255, 0.05);
+      backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 100px;
+      pointer-events: none;
+    }
+
+    .bottom-bar .stat {
+      text-align: center;
+    }
+
+    .bottom-bar .stat-value {
+      font-size: 22px;
+      font-weight: 900;
+      color: #ffd700;
+    }
+
+    .bottom-bar .stat-label {
+      font-size: 11px;
+      letter-spacing: 2px;
+      color: rgba(255, 255, 255, 0.5);
+      text-transform: uppercase;
+    }
+
+    /* ===== 美食卡片 (htmlElementsData) ===== */
+    .food-marker {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      cursor: pointer;
+      transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+      filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.5));
+    }
+
+    .food-marker:hover {
+      transform: scale(1.8) translateY(-10px);
+      z-index: 9999;
+    }
+
+    .food-marker .food-emoji {
+      font-size: 28px;
+      line-height: 1;
+      animation: float 3s ease-in-out infinite;
+    }
+
+    .food-marker .food-label {
+      margin-top: 2px;
+      padding: 2px 8px;
+      background: rgba(0, 0, 0, 0.7);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 8px;
+      font-size: 10px;
+      font-weight: 700;
+      color: #fff;
+      white-space: nowrap;
+      letter-spacing: 1px;
+      opacity: 0;
+      transform: translateY(4px);
+      transition: all 0.3s ease;
+    }
+
+    .food-marker:hover .food-label {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .food-marker .food-detail {
+      margin-top: 2px;
+      padding: 1px 6px;
+      font-size: 8px;
+      color: rgba(255, 255, 255, 0.6);
+      white-space: nowrap;
+      opacity: 0;
+      transition: opacity 0.3s ease 0.05s;
+    }
+
+    .food-marker:hover .food-detail {
+      opacity: 1;
+    }
+
+    @keyframes float {
+
+      0%,
+      100% {
+        transform: translateY(0);
+      }
+
+      50% {
+        transform: translateY(-4px);
+      }
+    }
+
+    /* 每个卡片的浮动动画相位不同 */
+    .food-marker:nth-child(3n) .food-emoji {
+      animation-delay: 0s;
+    }
+
+    .food-marker:nth-child(3n+1) .food-emoji {
+      animation-delay: 1s;
+    }
+
+    .food-marker:nth-child(3n+2) .food-emoji {
+      animation-delay: 2s;
+    }
+
+    /* ===== 加载动画 ===== */
+    .loader {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: #020810;
+      transition: opacity 1s ease;
+    }
+
+    .loader.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .loader-text {
+      font-size: 24px;
+      font-weight: 300;
+      letter-spacing: 8px;
+      color: rgba(255, 255, 255, 0.6);
+    }
+
+    .loader-spinner {
+      margin-top: 24px;
+      width: 40px;
+      height: 40px;
+      border: 3px solid rgba(255, 255, 255, 0.1);
+      border-top-color: #ffd700;
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+    }
+
+    @keyframes spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+    /* ===== 图例面板 ===== */
+    .legend {
+      position: fixed;
+      right: 24px;
+      top: 50%;
+      transform: translateY(-50%);
+      z-index: 1000;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 16px;
+      background: rgba(255, 255, 255, 0.04);
+      backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 16px;
+      pointer-events: none;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: rgba(255, 255, 255, 0.6);
+    }
+
+    .legend-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+    }
+  </style>
+</head>
+
+<body>
+
+  <!-- 加载动画 -->
+  <div class="loader" id="loader">
+    <div class="loader-text">环球美食星球</div>
+    <div class="loader-spinner"></div>
+  </div>
+
+  <!-- 标题 -->
+  <div class="title-card">
+    <h1>🍜 环球美食星球</h1>
+    <div class="subtitle"><span id="foodCount">50</span> 种美食 · <span id="continentCount">6</span> 大洲</div>
+  </div>
+
+  <!-- 图例 -->
+  <div class="legend">
+    <div class="legend-item">
+      <div class="legend-dot" style="background:#ff6b6b"></div> 亚洲
+    </div>
+    <div class="legend-item">
+      <div class="legend-dot" style="background:#4ecdc4"></div> 欧洲
+    </div>
+    <div class="legend-item">
+      <div class="legend-dot" style="background:#ffa500"></div> 北美洲
+    </div>
+    <div class="legend-item">
+      <div class="legend-dot" style="background:#a855f7"></div> 南美洲
+    </div>
+    <div class="legend-item">
+      <div class="legend-dot" style="background:#22c55e"></div> 非洲
+    </div>
+    <div class="legend-item">
+      <div class="legend-dot" style="background:#06b6d4"></div> 大洋洲
+    </div>
+  </div>
+
+  <!-- 底部统计 -->
+  <div class="bottom-bar">
+    <div class="stat">
+      <div class="stat-value" id="cityCount">0</div>
+      <div class="stat-label">城市</div>
+    </div>
+    <div class="stat">
+      <div class="stat-value" id="countryCount">0</div>
+      <div class="stat-label">国家</div>
+    </div>
+    <div class="stat">
+      <div class="stat-value" id="continentStat">0</div>
+      <div class="stat-label">大洲</div>
+    </div>
+  </div>
+
+  <!-- 地球容器 -->
+  <div id="globeViz"></div>
+
+  <script src="//cdn.jsdelivr.net/npm/globe.gl"></script>
+  <script src="data.js"></script>
+  <script>
+    // ===== 颜色映射 =====
+    const CONTINENT_COLORS = {
+      '亚洲': '#ff6b6b',
+      '欧洲': '#4ecdc4',
+      '北美洲': '#ffa500',
+      '南美洲': '#a855f7',
+      '非洲': '#22c55e',
+      '大洋洲': '#06b6d4',
+    };
+
+    // ===== 统计 =====
+    const cities = new Set(FOOD_DATA.map(d => d.city));
+    const countries = new Set(FOOD_DATA.map(d => d.country));
+    const continents = new Set(FOOD_DATA.map(d => d.continent));
+    document.getElementById('foodCount').textContent = FOOD_DATA.length;
+    document.getElementById('cityCount').textContent = cities.size;
+    document.getElementById('countryCount').textContent = countries.size;
+    document.getElementById('continentCount').textContent = continents.size;
+    document.getElementById('continentStat').textContent = continents.size;
+
+    // ===== 生成网格线路径数据 (经纬线) =====
+    function generateGridPaths() {
+      const paths = [];
+      // 纬线 (每隔 20°)
+      for (let lat = -80; lat <= 80; lat += 20) {
+        const points = [];
+        for (let lng = -180; lng <= 180; lng += 5) {
+          points.push([lat, lng]);
+        }
+        paths.push({ coords: points });
+      }
+      // 经线 (每隔 20°)
+      for (let lng = -180; lng < 180; lng += 20) {
+        const points = [];
+        for (let lat = -90; lat <= 90; lat += 5) {
+          points.push([lat, lng]);
+        }
+        paths.push({ coords: points });
+      }
+      return paths;
+    }
+
+    // ===== 创建美食 HTML 元素 =====
+    function createFoodElement(d) {
+      const el = document.createElement('div');
+      el.className = 'food-marker';
+
+      const color = CONTINENT_COLORS[d.continent] || '#fff';
+      el.innerHTML = `
+        <div class="food-emoji">${d.emoji}</div>
+        <div class="food-label" style="border-color: ${color}40">${d.food}</div>
+        <div class="food-detail">${d.city}, ${d.country}</div>
+      `;
+
+      return el;
+    }
+
+    // ===== 初始化地球 =====
+    const globe = new Globe(document.getElementById('globeViz'), {
+      animateIn: true,
+    })
+      .globeImageUrl('//unpkg.com/three-globe/example/img/earth-night.jpg')
+      .bumpImageUrl('//unpkg.com/three-globe/example/img/earth-topology.png')
+      .backgroundImageUrl('//unpkg.com/three-globe/example/img/night-sky.png')
+
+      // 大气层效果
+      .showAtmosphere(true)
+      .atmosphereColor('#3a86ff')
+      .atmosphereAltitude(0.2)
+
+      // 网格线 — Paths Layer
+      .pathsData(generateGridPaths())
+      .pathPoints('coords')
+      .pathPointLat(p => p[0])
+      .pathPointLng(p => p[1])
+      .pathColor(() => 'rgba(0, 255, 120, 0.35)')
+      .pathStroke(0.8)
+      .pathDashLength(1)
+      .pathDashGap(0.3)
+      .pathDashAnimateTime(0)
+
+      // 美食标记 — HTML Elements Layer
+      .htmlElementsData(FOOD_DATA)
+      .htmlLat('lat')
+      .htmlLng('lng')
+      .htmlElement(d => createFoodElement(d))
+      .htmlAltitude(0.01)
+
+      // 交互点 — Points Layer (发光点)
+      .pointsData(FOOD_DATA)
+      .pointLat('lat')
+      .pointLng('lng')
+      .pointColor(d => CONTINENT_COLORS[d.continent] || '#ffd700')
+      .pointAltitude(0.005)
+      .pointRadius(0.25)
+      .pointsMerge(false)
+
+      // 初始视角
+      .pointOfView({ lat: 30, lng: 110, altitude: 2.2 });
+
+    // ===== 自动旋转 =====
+    const controls = globe.controls();
+    controls.autoRotate = true;
+    controls.autoRotateSpeed = 0.5;
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.1;
+
+    // ===== 隐藏加载动画 =====
+    setTimeout(() => {
+      document.getElementById('loader').classList.add('hidden');
+    }, 2000);
+  </script>
+</body>
+
+</html>

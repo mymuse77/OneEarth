@@ -268,6 +268,44 @@
       height: 8px;
       border-radius: 50%;
     }
+
+    /* ===== 过滤器面板 ===== */
+    .filter-panel {
+      position: fixed;
+      left: 24px;
+      top: 50%;
+      transform: translateY(-50%);
+      z-index: 1000;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      pointer-events: auto;
+    }
+
+    .filter-btn {
+      padding: 12px 24px;
+      background: rgba(255, 255, 255, 0.05);
+      backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 100px;
+      color: #fff;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .filter-btn:hover {
+      background: rgba(255, 255, 255, 0.15);
+      transform: translateX(4px);
+    }
+
+    .filter-btn.active {
+      transform: translateX(8px);
+    }
   </style>
 </head>
 
@@ -307,6 +345,10 @@
     </div>
   </div>
 
+  <!-- 过滤器面板 (由 JS 动态生成) -->
+  <div class="filter-panel" id="filterPanel">
+  </div>
+
   <!-- 底部统计 -->
   <div class="bottom-bar">
     <div class="stat">
@@ -327,8 +369,20 @@
   <div id="globeViz"></div>
 
   <script src="//cdn.jsdelivr.net/npm/globe.gl"></script>
-  <script src="data.js"></script>
-  <script>
+  <script type="module">
+    // ===== 自动向后端 (CMS) 获取数据 =====
+    let FOOD_DATA = [];
+    try {
+      const response = await fetch('./database.json');
+      if (!response.ok) throw new Error('Fetch failed');
+      FOOD_DATA = await response.json();
+    } catch (e) {
+      console.error('CMS 数据加载失败。必须在本地服务器环境下运行本页面。', e);
+      document.querySelector('.loader-text').innerHTML = '<span style="color:#ff3232; font-size:18px;">⚠️ 需在服务器环境运行以加载外部数据</span><br><br><span style="font-size:12px; color:gray;">提示: python -m http.server 8080</span>';
+      document.querySelector('.loader-spinner').style.display = 'none';
+      throw new Error('停止执行由于请求失败');
+    }
+
     // ===== 颜色映射 =====
     const CONTINENT_COLORS = {
       '亚洲': '#ff6b6b',
@@ -371,15 +425,52 @@
       return paths;
     }
 
+    // ===== 状态管理 & 过滤配置 =====
+    const selectedTags = new Set();
+    const TAG_META = {
+      'spicy': { label: '辣味', icon: '🔥', color: '#ff3232', gradient: 'rgba(255, 50, 50, 0.2)' },
+      'meat': { label: '肉食', icon: '🥩', color: '#ff7b54', gradient: 'rgba(255, 123, 84, 0.2)' },
+      'seafood': { label: '海鲜', icon: '🐟', color: '#4da8da', gradient: 'rgba(77, 168, 218, 0.2)' },
+      'carbs': { label: '碳水', icon: '🍞', color: '#f3c623', gradient: 'rgba(243, 198, 35, 0.2)' },
+      'soup': { label: '汤类', icon: '🥣', color: '#7bc4c4', gradient: 'rgba(123, 196, 196, 0.2)' },
+      'dessert': { label: '甜品', icon: '🍰', color: '#ff9a9e', gradient: 'rgba(255, 154, 158, 0.2)' },
+      'streetFood': { label: '小吃', icon: '🍢', color: '#ffb347', gradient: 'rgba(255, 179, 71, 0.2)' },
+      'veggie': { label: '素食', icon: '🥗', color: '#9dcd5a', gradient: 'rgba(157, 205, 90, 0.2)' },
+      'dairy': { label: '奶制', icon: '🧀', color: '#ffd56b', gradient: 'rgba(255, 213, 107, 0.2)' },
+    };
+
+    function isDataVisible(d) {
+      if (selectedTags.size === 0) return true;
+      // 必须包含所有选中的标签 (AND 模式) 以体验交集的精准探测
+      const tags = d.tags || [];
+      return Array.from(selectedTags).every(tag => tags.includes(tag));
+    }
+
     // ===== 创建美食 HTML 元素 =====
     function createFoodElement(d) {
       const el = document.createElement('div');
       el.className = 'food-marker';
 
+      if (!isDataVisible(d)) {
+        el.style.opacity = '0.05';
+        el.style.pointerEvents = 'none';
+        el.style.filter = 'grayscale(100%)';
+      } else {
+        el.style.opacity = '1';
+        el.style.pointerEvents = 'auto';
+        el.style.filter = 'drop-shadow(0 2px 8px rgba(0, 0, 0, 0.5))';
+      }
+
       const color = CONTINENT_COLORS[d.continent] || '#fff';
+      
+      const tagIcons = (d.tags || []).map(t => {
+        const meta = TAG_META[t];
+        return meta ? `<span title="${meta.label}" style="margin-left: 2px; font-size: 8px;">${meta.icon}</span>` : '';
+      }).join('');
+
       el.innerHTML = `
         <div class="food-emoji">${d.emoji}</div>
-        <div class="food-label" style="border-color: ${color}40">${d.food}</div>
+        <div class="food-label" style="border-color: ${color}40">${d.food}${tagIcons}</div>
         <div class="food-detail">${d.city}, ${d.country}</div>
       `;
 
@@ -417,6 +508,72 @@
 
       // 初始视角
       .pointOfView({ lat: 30, lng: 110, altitude: 2.2 });
+
+    // ===== 动态标签系统引擎 =====
+    const filterPanel = document.getElementById('filterPanel');
+    const allAvailableTags = Array.from(new Set(FOOD_DATA.flatMap(d => d.tags || [])));
+
+    allAvailableTags.forEach(tagId => {
+      const meta = TAG_META[tagId] || { label: tagId, icon: '🏷️', color: '#fff', gradient: 'rgba(255,255,255,0.2)' };
+      const btn = document.createElement('button');
+      btn.className = 'filter-btn';
+      btn.innerHTML = `<span>${meta.icon}</span> ${meta.label}`;
+      btn.addEventListener('click', () => {
+        if (selectedTags.has(tagId)) {
+          selectedTags.delete(tagId);
+          btn.classList.remove('active');
+          btn.style.background = '';
+          btn.style.borderColor = '';
+          btn.style.color = '#fff';
+          btn.style.boxShadow = '';
+        } else {
+          selectedTags.add(tagId);
+          btn.classList.add('active');
+          btn.style.background = meta.gradient;
+          btn.style.borderColor = meta.color;
+          btn.style.color = '#fff';
+          btn.style.boxShadow = `0 0 16px ${meta.gradient}`;
+        }
+        updateGlobeFilter();
+      });
+      filterPanel.appendChild(btn);
+    });
+
+    function updateGlobeFilter() {
+      const filteredData = FOOD_DATA.filter(isDataVisible);
+      
+      // 大气颜色动态渲染
+      if (selectedTags.size === 0) {
+        globe.atmosphereColor('#3a86ff');
+      } else {
+        // 取最后一次选中的标签的颜色增强反馈感知
+        const lastTag = Array.from(selectedTags).pop();
+        globe.atmosphereColor(TAG_META[lastTag].color);
+      }
+
+      globe.pointsData(filteredData);
+      
+      const markers = document.querySelectorAll('.food-marker');
+      markers.forEach((marker, index) => {
+        const d = FOOD_DATA[index];
+        const visible = isDataVisible(d);
+        if (!visible) {
+          marker.style.opacity = '0.05';
+          marker.style.pointerEvents = 'none';
+          marker.style.filter = 'grayscale(100%)';
+        } else {
+          marker.style.opacity = '1';
+          marker.style.pointerEvents = 'auto';
+          marker.style.filter = 'drop-shadow(0 2px 8px rgba(0, 0, 0, 0.5))';
+        }
+      });
+
+      document.getElementById('foodCount').textContent = filteredData.length;
+      document.getElementById('cityCount').textContent = new Set(filteredData.map(d => d.city)).size;
+      document.getElementById('countryCount').textContent = new Set(filteredData.map(d => d.country)).size;
+      document.getElementById('continentCount').textContent = new Set(filteredData.map(d => d.continent)).size;
+      document.getElementById('continentStat').textContent = new Set(filteredData.map(d => d.continent)).size;
+    }
 
     // ===== 自动旋转 =====
     const controls = globe.controls();
